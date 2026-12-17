@@ -1,11 +1,15 @@
 """Database repository for validation reports."""
 
 import hashlib
+from typing import TYPE_CHECKING
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from notacerta.db.models import BatchJob, RuleVersion, ValidationReport
+
+if TYPE_CHECKING:
+    from notacerta.main import AppState
 
 
 class Repository:
@@ -86,3 +90,47 @@ class Repository:
     def compute_xml_hash(xml_content: str) -> str:
         """Compute SHA256 hash of XML content."""
         return hashlib.sha256(xml_content.encode("utf-8")).hexdigest()
+
+
+# Dependency injection function
+def get_repository() -> Repository:
+    """Dependency to get repository instance."""
+    from notacerta.main import app_state
+
+    assert app_state.repository is not None
+    return app_state.repository
+
+
+def get_schema_validator() -> "SchemaValidator":
+    """Dependency to get schema validator instance."""
+    from notacerta.main import app_state
+
+    # Initialize lazily
+    if not hasattr(app_state, "_schema_validator") or app_state._schema_validator is None:
+        from notacerta.validators.schema_validator import SchemaValidator
+        from notacerta.config import settings
+
+        app_state._schema_validator = SchemaValidator(str(settings.schema_path))
+    return app_state._schema_validator
+
+
+def get_rule_engine() -> "RuleEngine":
+    """Dependency to get rule engine instance."""
+    from notacerta.main import app_state
+
+    if not hasattr(app_state, "_rule_engine") or app_state._rule_engine is None:
+        from notacerta.rules.engine import RuleEngine
+
+        app_state._rule_engine = RuleEngine(rule_version="1.60")
+    return app_state._rule_engine
+
+
+def get_report_generator() -> "ReportGenerator":
+    """Dependency to get report generator instance."""
+    from notacerta.main import app_state
+
+    if not hasattr(app_state, "_report_generator") or app_state._report_generator is None:
+        from notacerta.report.generator import ReportGenerator
+
+        app_state._report_generator = ReportGenerator()
+    return app_state._report_generator
